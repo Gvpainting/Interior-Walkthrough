@@ -374,6 +374,10 @@ body:not(.home) #hsub{display:none}
 .ynrow .dl{flex:1 1 200px;font-size:16px}.ynrow .seg{flex:0 1 240px;min-width:180px}
 .subchips{margin-top:12px;padding:10px 12px 12px;border-radius:14px;background:#f7f8fb;border:1px solid #e6e8ee}
 .subchips .cphead{margin:2px 2px 8px}
+/* v16: linear-feet / windows-to-paint steppers inside the painting sub-panels */
+.subchips .xcounts{margin-top:10px}.subchips .xcounts .list{background:var(--fill);border-radius:14px}
+.subchips .xcounts .row{grid-template-columns:minmax(3.5em,14em) max-content}
+.subchips .xdesc{display:block;margin-top:12px}
 .chip.xnote{white-space:normal;text-align:left;line-height:1.25;padding-top:8px;padding-bottom:8px}
 .totlab{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--accent-d);margin:16px 2px -6px}
 .side .mini{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:transform .15s,background .15s}
@@ -500,6 +504,10 @@ const XPAINT=[['siding','Siding'],['soffit','Soffit'],['fascia','Fascia'],['gutt
 // v14: "Garage door" under Doors is replaced by its own painting section (1 car / 2 car / frame). Old painting.doorsGarage is still read.
 const XSUB={windows:[['windowsTrim','Trim'],['windowsFrame','Frame'],['windowsWindow','Window']],doors:[['doorsTrim','Trim'],['doorsFrame','Frame'],['doorsExterior','Exterior door']]};
 const XGARAGE=[['garageDoors1Car','1 car'],['garageDoors2Car','2 car'],['garageDoorFrame','Garage door frame']];
+// v16: Corner trim / Other trim chips (with linear feet) + "# of windows to paint" under Windows.
+const XTRIM=[['cornerTrim','Corner trim'],['otherTrim','Other trim']];
+const XTRIMSUB=[['beamsLnft','Beams'],['extraFasciaLnft','Extra fascia']];
+const XLF=[['cornerTrimLnft','Corner trim LF'],['otherTrimLnft','Other trim LF'],['beamsLnft','Beams LF'],['extraFasciaLnft','Extra fascia LF'],['windowsToPaint','Windows to paint']];
 const XNOTES=[['spotPriming','Spot priming'],['rottenWood','Rotten wood'],['difficultAccess','Difficult access / Need a lift'],['steepRoofline','Steep roofline'],['peelingSiding','Peeling siding (extra powerwash time, discuss mess with customer)'],['scrapingSanding','Scraping or sanding']];
 const XLEAD=[['yes','Yes'],['no','No'],['unknown','Unknown']];
 const typeChosen=d=>{d=d||S;return !!(d&&Array.isArray(d.types)&&d.types.some(t=>t==='interior'||t==='exterior'))};
@@ -514,8 +522,8 @@ const needsType=d=>{d=d||S;return Array.isArray(d.types)&&!d.types.length&&!(d.r
 const typeLabel=d=>coversInt(d)&&coversExt(d)?'Interior + Exterior':coversExt(d)?'Exterior':'Interior';
 function blankSide(name=''){
  const o=a=>Object.fromEntries(a.map(([k])=>[k,'']));
- return {id:uid(),name,length:'',height:'',story:'',siding:[],counts:o([...XCOUNTS,...XMASK,...XGARAGE]),waterFaucet:'',outlets:'',garageHasWindows:'',mask:'',color:'',notes:'',
-  painting:Object.fromEntries([...XPAINT,...XSUB.windows,...XSUB.doors].map(([k])=>[k,false])),other:'',collapsed:false};
+ return {id:uid(),name,length:'',height:'',story:'',siding:[],counts:o([...XCOUNTS,...XMASK,...XGARAGE,...XLF]),waterFaucet:'',outlets:'',garageHasWindows:'',mask:'',color:'',notes:'',
+  painting:Object.fromEntries([...XPAINT,...XSUB.windows,...XSUB.doors,...XTRIM].map(([k])=>[k,false])),other:'',otherTrimDesc:'',collapsed:false};
 }
 const blankXNotes=()=>Object.assign(Object.fromEntries(XNOTES.map(([k])=>[k,false])),{lead:'',notes:''});
 const blankExterior=()=>({sides:[],notes:blankXNotes()});
@@ -540,7 +548,15 @@ function xPaintList(x){const P=x.painting||{};
    return l+(parts.length?' ('+parts.join(', ')+')':'')}
   const sub=(XSUB[k]||[]).filter(([j])=>P[j]).map(([,t])=>t.toLowerCase());
   if(k==='doors'&&P.doorsGarage)sub.push('garage door');
+  const C=x.counts||{};
+  if(k==='windows'&&filled(C.windowsToPaint))sub.push(C.windowsToPaint+' to paint');
   return l+(sub.length?' ('+sub.join(', ')+')':'')})
+  .concat(XTRIM.filter(([k])=>P[k]).map(([k,l])=>{const C=x.counts||{};
+   if(k==='cornerTrim')return l+(filled(C.cornerTrimLnft)?' ('+C.cornerTrimLnft+' LF)':'');
+   const parts=[];if(filled(C.otherTrimLnft))parts.push(C.otherTrimLnft+' LF');
+   for(const [j,t] of XTRIMSUB)if(filled(C[j]))parts.push(t.toLowerCase()+' '+C[j]+' LF');
+   if((x.otherTrimDesc||'').trim())parts.push(x.otherTrimDesc.trim());
+   return l+(parts.length?' ('+parts.join(', ')+')':'')}))
   .concat((x.other||'').trim()?['Other: '+x.other.trim()]:[])}
 function xCountsStr(x){return [...XCOUNTS,...XMASK,...XMASK_LEGACY].filter(([k])=>filled((x.counts||{})[k])).map(([k,l])=>{const v=x.counts[k];return v+' '+(v===1?l.replace(/s$/,''):l).toLowerCase()}).join(', ')}
 function sideSummary(x){
@@ -882,9 +898,13 @@ function sideCard(x,i){
  const mask=`<div class="grp" data-xmask><h4>Masking</h4>${yn('waterFaucet','Water faucet available?')}${yn('outlets','Exterior outlets active?')}</div>`;
  const gDoor=reveal('painting.garageDoors',`<div class="subchips" data-xgarage><div class="cphead">Garage door</div><div class="list">${XGARAGE.map(([k,l])=>stepRow('counts.'+k,'# '+l,x.counts[k])).join('')}</div>
   <div style="margin-top:12px">${yn('garageHasWindows','Has windows')}</div></div>`,P.garageDoors);
- const paint=`<div class="grp full" data-xpaint><h4>What are we painting?</h4><div class="chips">${XPAINT.map(([k,l])=>chip('painting.'+k,l,P[k])).join('')}</div>
-  ${['windows','doors'].map(g=>reveal('painting.'+g,`<div class="subchips"><div class="cphead">${g==='windows'?'Windows':'Doors'}</div><div class="chips">${XSUB[g].map(([k,l])=>chip('painting.'+k,l,P[k],null,'sm')).join('')}${g==='doors'&&P.doorsGarage?chip('painting.doorsGarage','Garage door',true,null,'sm'):''}</div></div>`,P[g])).join('')}
+ const paint=`<div class="grp full" data-xpaint><h4>What are we painting?</h4><div class="chips">${XPAINT.map(([k,l])=>chip('painting.'+k,l,P[k])).join('')}
+  ${XTRIM.map(([k,l])=>chip('painting.'+k,l,P[k])).join('')}</div>
+  ${['windows','doors'].map(g=>reveal('painting.'+g,`<div class="subchips"><div class="cphead">${g==='windows'?'Windows':'Doors'}</div><div class="chips">${XSUB[g].map(([k,l])=>chip('painting.'+k,l,P[k],null,'sm')).join('')}${g==='doors'&&P.doorsGarage?chip('painting.doorsGarage','Garage door',true,null,'sm'):''}</div>${g==='windows'?`<div class="xcounts" data-xwtopaint><div class="list">${stepRow('counts.windowsToPaint','# of windows to paint',x.counts.windowsToPaint)}</div></div>`:''}</div>`,P[g])).join('')}
   ${gDoor}
+  ${reveal('painting.cornerTrim',`<div class="subchips" data-xcorner><div class="cphead">Corner trim</div><div class="xcounts"><div class="list">${stepRow('counts.cornerTrimLnft','Linear feet',x.counts.cornerTrimLnft)}</div></div></div>`,P.cornerTrim)}
+  ${reveal('painting.otherTrim',`<div class="subchips" data-xothertrim><div class="cphead">Other trim</div><div class="xcounts"><div class="list">${stepRow('counts.otherTrimLnft','Linear feet',x.counts.otherTrimLnft)}${XTRIMSUB.map(([k,l])=>stepRow('counts.'+k,l+' (ln ft)',x.counts[k])).join('')}</div></div>
+   <label class="xdesc"><span class="flabel">Other trim (describe)</span>${field('otherTrimDesc',x.otherTrimDesc,'e.g. brackets, lattice','autocapitalize="sentences" enterkeyhint="done"')}</label></div>`,P.otherTrim)}
   <label style="display:block;margin-top:14px"><span class="flabel">Other?</span>${field('other',x.other,'Anything else on this side')}</label></div>`;
  return `<section class="card side${enter}" id="side-${x.id}" data-side="${x.id}">
  ${head}
@@ -1242,7 +1262,7 @@ async function saveSettings(){
 /* ---------- export / print / upload ---------- */
 function exportPayload(){
  const {jobCollapsed,generalCollapsed,jobPicking,jobTyping,uploadedSig,uploadedVersion,tab,...rest}=S;
- const out={schema:SCHEMA,exportedAt:new Date().toISOString(),app:'Grandview Walkthrough (v15)',
+ const out={schema:SCHEMA,exportedAt:new Date().toISOString(),app:'Grandview Walkthrough (v16)',
   job:{address:(S.job.address||'').trim()||null,standardProduct:stdName(),customerName:S.job.name||null,phone:S.job.phone||null,paintscoutEstimate:S.job.estimate||null,appointment:S.job.when||null,source:S.job.source==='link'?'link':'manual'},
   walkthrough:Object.assign({},rest,{rooms:S.rooms.map(r=>{const {collapsed,ui,...x}=r,c=JSON.parse(JSON.stringify(x));
    c.productSheen.bySurface=Object.fromEntries(Object.entries(c.productSheen.bySurface||{}).map(([k,o])=>[k,{product:(o.product||'').trim(),sheen:o.sheen||''}]).filter(([,o])=>o.product||o.sheen));
@@ -1303,8 +1323,12 @@ function renderPrint(){
   <div class="pl"><b style="text-decoration:underline">Any Additional Items to Mask?</b></div>${note(x.mask)}</div></div>
  <div class="xrule"><b style="text-decoration:underline">What are we painting?</b><div class="xp3">
   <div>${['siding','soffit','fascia','gutters','downspouts'].map(k=>`<div class="pl">• ${c(P[k],XPAINT.find(p=>p[0]===k)[1])}</div>`).join('')}</div>
-  <div><div class="pl">• ${c(P.concreteStucco,'Concrete / Stucco')}</div><div class="pl">• ${c(P.windows,'Windows:')}</div>${sub('windows')}</div>
+  <div><div class="pl">• ${c(P.concreteStucco,'Concrete / Stucco')}</div><div class="pl">• ${c(P.windows,'Windows:')}</div>${sub('windows')}<div class="pl xsub">○ # of windows to paint: ${u(P.windows?(x.counts||{}).windowsToPaint:'')}</div></div>
   <div><div class="pl">• ${c(P.doors,'Doors:')}</div>${sub('doors')}${P.doorsGarage?`<div class="pl xsub">○ ${c(true,'Garage door')}</div>`:''}<div class="pl">• ${c(P.garageDoors,'Garage door:')}</div>${XGARAGE.map(([k,l])=>`<div class="pl xsub">○ ${esc(l)}: ${u(P.garageDoors?(x.counts||{})[k]:'')}</div>`).join('')}${P.garageDoors?`<div class="pl xsub">○ Has windows: ${c(x.garageHasWindows==='yes','Yes')} / ${c(x.garageHasWindows==='no','No')}</div>`:''}</div></div>
+ <div class="xp3" style="margin-top:4px">
+  <div><div class="pl">• ${c(P.cornerTrim,'Corner trim')}</div><div class="pl xsub">○ Linear feet: ${u(P.cornerTrim?(x.counts||{}).cornerTrimLnft:'')}</div></div>
+  <div><div class="pl">• ${c(P.otherTrim,'Other trim')}</div><div class="pl xsub">○ Linear feet: ${u(P.otherTrim?(x.counts||{}).otherTrimLnft:'')}</div>${XTRIMSUB.map(([k,l])=>`<div class="pl xsub">○ ${esc(l)} (ln ft): ${u(P.otherTrim?(x.counts||{})[k]:'')}</div>`).join('')}${(x.otherTrimDesc||'').trim()?`<div class="pl xsub">○ ${esc(x.otherTrimDesc.trim())}</div>`:''}</div>
+  <div></div></div>
   <div class="pl" style="margin-top:8px"><i>Other? →</i> ${u(x.other)}</div></div>
  <div class="xrule"><b>Notes:</b>${note(x.notes)}</div>
  <div class="xrule"><b style="text-decoration:underline">Additional Notes / Requirements:</b> <small>(whole house)</small>${xnotesHTML}</div></div>`};
